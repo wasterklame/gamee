@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Shadow Duel — Оружие, Боссы и Мультиплеер</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background-color: #0b0c10;
+      color: #e2e8f0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    #game-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(180deg, #1a0b1c 0%, #3b132a 45%, #7c2332 78%, #12080d 78.2%, #070406 100%);
+    }
+
+    /* HUD - Полоски здоровья и раунды */
+    #hud {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 94%;
+      max-width: 1040px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .fighter-hud {
+      width: 42%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .fighter-hud.enemy {
+      align-items: flex-end;
+    }
+
+    .fighter-name {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 5px;
+      text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .weapon-badge {
+      font-size: 11px;
+      background: rgba(245, 158, 11, 0.25);
+      border: 1px solid #f59e0b;
+      color: #fcd34d;
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .hp-bar-container {
+      width: 100%;
+      height: 18px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 2px solid #475569;
+      border-radius: 4px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    .hp-damage-trail {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      width: 100%;
+      background: #f59e0b;
+      transition: width 0.35s ease-out;
+    }
+
+    .hp-fill {
+      position: absolute;
+      top: 0;
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #dc2626, #ef4444);
+      transition: width 0.12s linear;
+    }
+
+    .enemy .hp-fill, .enemy .hp-damage-trail {
+      right: 0;
+      left: auto;
+      background: linear-gradient(270deg, #7c3aed, #a855f7);
+    }
+    .enemy .hp-damage-trail {
+      background: #f59e0b;
+    }
+
+    .bars-row {
+      width: 80%;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-top: 5px;
+    }
+
+    .stamina-container, .shadow-container {
+      width: 100%;
+      height: 5px;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .stamina-fill {
+      height: 100%;
+      width: 100%;
+      background: #38bdf8;
+      transition: width 0.1s linear;
+    }
+
+    .shadow-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #a855f7, #ec4899);
+      transition: width 0.15s linear;
+    }
+
+    .rounds-dots {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: 2px solid #94a3b8;
+      background: rgba(0,0,0,0.5);
+    }
+
+    .dot.won {
+      background: #fbbf24;
+      border-color: #f59e0b;
+      box-shadow: 0 0 8px #fbbf24;
+    }
+
+    .center-hud {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    #timer-box {
+      font-size: 26px;
+      font-weight: 900;
+      color: #fbbf24;
+      background: rgba(10, 10, 15, 0.85);
+      border: 2px solid #78350f;
+      padding: 3px 14px;
+      border-radius: 8px;
+      text-shadow: 0 0 10px rgba(251, 191, 36, 0.5);
+    }
+
+    #coins-hud {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fde047;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 2px 10px;
+      border-radius: 12px;
+      border: 1px solid #ca8a04;
+    }
+
+    /* Всплывающий баннер */
+    #banner {
+      position: absolute;
+      top: 38%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.8);
+      font-size: clamp(28px, 5.5vw, 62px);
+      font-weight: 900;
+      letter-spacing: 5px;
+      text-transform: uppercase;
+      color: #fef08a;
+      text-shadow: 0 0 25px rgba(234, 179, 8, 0.8), 0 4px 10px #000;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      z-index: 20;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    #banner.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
+    /* Главное меню и вкладки */
+    #overlay-menu {
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 5, 10, 0.9);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      z-index: 30;
+      padding: 16px;
+      overflow-y: auto;
+    }
+
+    #overlay-menu.hidden {
+      display: none;
+    }
+
+    .menu-header {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+
+    .game-title {
+      font-size: clamp(30px, 5vw, 56px);
+      font-weight: 900;
+      letter-spacing: 5px;
+      background: linear-gradient(180deg, #fff 0%, #f59e0b 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-transform: uppercase;
+    }
+
+    .wallet-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid #eab308;
+      padding: 5px 16px;
+      border-radius: 20px;
+      font-weight: 800;
+      color: #fde047;
+      margin-top: 6px;
+      font-size: 15px;
+    }
+
+    /* Вкладки меню */
+    .tabs-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .tab-btn {
+      background: rgba(30, 41, 59, 0.8);
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      font-size: 14px;
+    }
+
+    .tab-btn.active {
+      background: #dc2626;
+      border-color: #f87171;
+      color: #fff;
+      box-shadow: 0 0 15px rgba(220, 38, 38, 0.5);
+    }
+
+    .tab-panel {
+      display: none;
+      width: 100%;
+      max-width: 780px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* Карточки оружия и боссов */
+    .grid-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: rgba(30, 41, 59, 0.7);
+      border: 2px solid #334155;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.15s;
+    }
+
+    .card.selected {
+      border-color: #fbbf24;
+      background: rgba(51, 65, 85, 0.75);
+    }
+
+    .card h3 {
+      font-size: 16px;
+      color: #f8fafc;
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .card p {
+      font-size: 12px;
+      color: #94a3b8;
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+
+    .stat-line {
+      font-size: 12px;
+      color: #38bdf8;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .card-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .btn-small {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 6px;
+      border: none;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
+      background: #334155;
+      color: #fff;
+    }
+
+    .btn-small.equip {
+      background: #0284c7;
+    }
+
+    .btn-small.upgrade {
+      background: #d97706;
+    }
+
+    .btn-small:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    /* Сетевой блок (LAN P2P) */
+    .lan-box {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .lan-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    textarea.sdp-field {
+      width: 100%;
+      height: 58px;
+      background: #090d16;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      color: #38bdf8;
+      font-family: monospace;
+      font-size: 11px;
+      padding: 6px;
+      resize: none;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .lan-status {
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: rgba(30, 41, 59, 0.9);
+      border-left: 4px solid #38bdf8;
+      color: #e2e8f0;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%);
+      color: #fff;
+      border: 2px solid #f87171;
+      padding: 12px 34px;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      border-radius: 8px;
+      cursor: pointer;
+      text-transform: uppercase;
+      box-shadow: 0 8px 25px rgba(220, 38, 38, 0.5);
+    }
+
+    .controls-mini {
+      margin-top: 10px;
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    .controls-mini b {
+      color: #fbbf24;
+    }
+
+    /* Сенсорное управление */
+    #touch-controls {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: 100%;
+      padding: 0 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      z-index: 15;
+      pointer-events: none;
+    }
+
+    .touch-cluster {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+
+    .touch-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.65);
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      touch-action: manipulation;
+    }
+
+    .touch-btn:active, .touch-btn.active {
+      background: rgba(239, 68, 68, 0.75);
+      border-color: #fbbf24;
+      transform: scale(0.94);
+    }
+
+    .touch-btn.magic {
+      border-color: #c084fc;
+      background: rgba(88, 28, 135, 0.7);
+    }
+
+    @media (min-width: 900px) {
+      #touch-controls {
+        opacity: 0.4;
+      }
+      #touch-controls:hover {
+        opacity: 0.95;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <!-- Верхняя панель статуса -->
+  <div id="hud">
+    <div class="fighter-hud player">
+      <div class="fighter-name">
+        <span id="p1-name-label">ТЕНЬ (ВЫ)</span>
+        <span class="weapon-badge" id="p1-weapon-badge">Катана Ур.1</span>
+      </div>
+      <div class="hp-bar-container">
+        <div id="p1-trail" class="hp-damage-trail"></div>
+        <div id="p1-hp" class="hp-fill"></div>
+      </div>
+      <div class="bars-row">
+        <div class="stamina-container" title="Выносливость">
+          <div id="p1-stamina" class="stamina-fill"></div>
+        </div>
+        <div class="shadow-container" title="Энергия Тени (Удар U / Магия)">
+          <div id="p1-shadow" class="shadow-fill"></div>
+        </div>
+      </div>
+      <div class="rounds-dots" id="p1-rounds">
+        <div class="dot"></div>
+        <div class="dot"></div>
+      </div>
+    </div>
+
+    <div class="center-hud">
+      <div id="timer-box">60</div>
+      <div id="coins-hud">🪙 150</div>
+    </div>
+
+    <div class="fighter-hud enemy">
+      <div class="fighter-name">
+        <span class="weapon-badge" id="p2-weapon-badge">Босс</span>
+        <span id="p2-name-label">РЫСЬ (УБИЙЦА)</span>
+      </div>
+      <div class="hp-bar-container">
+        <div id="p2-trail" class="hp-damage-trail"></div>
+        <div id="p2-hp" class="hp-fill"></div>
+      </div>
+      <div class="bars-row">
+        <div class="stamina-container">
+          <div id="p2-stamina" class="stamina-fill"></div>
+        </div>
+        <div class="shadow-container">
+          <div id="p2-shadow" class="shadow-fill"></div>
+        </div>
+      </div>
+      <div class="rounds-dots" id="p2-rounds">
+        <div class="dot"></div>
+        <div class="dot"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Всплывающий баннер -->
+  <div id="banner">РАУНД 1</div>
+
+  <!-- Игровой холст -->
+  <canvas id="arena"></canvas>
+
+  <!-- Сенсорные кнопки -->
+  <div id="touch-controls">
+    <div class="touch-cluster">
+      <button class="touch-btn" data-key="KeyA">◀</button>
+      <button class="touch-btn" data-key="KeyD">▶</button>
+      <button class="touch-btn" data-key="KeyW">▲</button>
+    </div>
+    <div class="touch-cluster">
+      <button class="touch-btn magic" data-key="KeyU">ТЕНЬ</button>
+      <button class="touch-btn" data-key="KeyL">БЛОК</button>
+      <button class="touch-btn" data-key="KeyK">НОГА</button>
+      <button class="touch-btn" data-key="KeyJ">УДАР</button>
+    </div>
+  </div>
+
+  <!-- Главное меню -->
+  <div id="overlay-menu">
+    <div class="menu-header">
+      <div class="game-title" id="menu-title">SHADOW DUEL</div>
+      <div class="wallet-bar">Золото Тени: <span id="menu-coins">150</span> 🪙</div>
+    </div>
+
+    <div class="tabs-nav">
+      <button class="tab-btn active" data-tab="tab-bosses">1. Выбор Босса</button>
+      <button class="tab-btn" data-tab="tab-armory">2. Оружейная и Прокачка</button>
+      <button class="tab-btn" data-tab="tab-lan">3. Локальная Сеть (P2P) / 2 Игрока</button>
+    </div>
+
+    <!-- Вкладка 1: Боссы -->
+    <div class="tab-panel active" id="tab-bosses">
+      <div class="grid-cards" id="boss-cards"></div>
+    </div>
+
+    <!-- Вкладка 2: Оружейная -->
+    <div class="tab-panel" id="tab-armory">
+      <div class="grid-cards" id="weapon-cards"></div>
+    </div>
+
+    <!-- Вкладка 3: Локальная сеть и Локальный PvP -->
+    <div class="tab-panel" id="tab-lan">
+      <div class="lan-box">
+        <div class="lan-status" id="lan-status-text">
+          Режим: <b>Одиночный бой против Босса</b>. Выберите «2 Игрока на 1 ПК» или подключитесь по локальной сети без сервера (WebRTC P2P).
+        </div>
+        <div class="lan-row">
+          <button class="btn-small equip" id="btn-mode-solo">Бой с Боссом (ИИ)</button>
+          <button class="btn-small upgrade" id="btn-mode-local2p">2 Игрока на 1 экране</button>
+        </div>
+        <hr style="border-color: #334155;">
+        <div><b>Игра по локальной сети (2 вкладки или 2 компьютера в одной Wi-Fi сети):</b></div>
+        <div class="lan-row">
+          <button class="btn-small equip" id="btn-lan-host">1. Создать комнату (Хост)</button>
+          <button class="btn-small" id="btn-lan-copy">Скопировать код</button>
+          <button class="btn-small upgrade" id="btn-lan-join">2. Вставить код и подключиться</button>
+        </div>
+        <textarea class="sdp-field" id="lan-sdp-box" placeholder="Нажмите «Создать комнату», скопируйте код и отправьте второму игроку. Второй игрок вставляет код сюда и жмёт «Подключиться», затем возвращает свой ответный код Хосту..."></textarea>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="start-btn">В БОЙ!</button>
+
+    <div class="controls-mini">
+      <b>Игрок 1:</b> A/D — шаг, W — прыжок, S+A/D — рывок, <b>J</b> — удар (комбо x3), <b>K</b> — нога, <b>L</b> — блок, <b>U</b> — Магия Тени.<br>
+      <b>Игрок 2 (на 1 ПК):</b> Стрелки ◀/▶/▲, <b>Numpad 1 / ,</b> — удар, <b>Numpad 2 / .</b> — нога, <b>Numpad 3 / /</b> — блок.
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('arena');
+  const ctx = canvas.getContext('2d');
+
+  // Элементы интерфейса
+  const p1HpEl = document.getElementById('p1-hp');
+  const p1TrailEl = document.getElementById('p1-trail');
+  const p1StaminaEl = document.getElementById('p1-stamina');
+  const p1ShadowEl = document.getElementById('p1-shadow');
+  const p2HpEl = document.getElementById('p2-hp');
+  const p2TrailEl = document.getElementById('p2-trail');
+  const p2StaminaEl = document.getElementById('p2-stamina');
+  const p2ShadowEl = document.getElementById('p2-shadow');
+  const timerBox = document.getElementById('timer-box');
+  const banner = document.getElementById('banner');
+  const overlayMenu = document.getElementById('overlay-menu');
+  const menuTitle = document.getElementById('menu-title');
+  const startBtn = document.getElementById('start-btn');
+
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let groundY = height * 0.78;
+
+  function resizeCanvas() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    groundY = height * 0.78;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  // База данных оружия и уровней прокачки
+  const WEAPONS = {
+    katana: {
+      id: 'katana',
+      name: 'Катана Тени',
+      desc: 'Сбалансированный самурайский клинок. Быстрые серии из 3 ударов.',
+      baseDmg: 11,
+      reach: 118,
+      speed: 1.0,
+      length: 76,
+      color: '#38bdf8',
+      unlocked: true,
+      unlockCost: 0,
+      level: 1,
+      maxLevel: 5
+    },
+    claws: {
+      id: 'claws',
+      name: 'Когти Рыси',
+      desc: 'Молниеносные парные когти. Короткая дистанция, но смертельная скорость и криты.',
+      baseDmg: 9,
+      reach: 92,
+      speed: 1.32,
+      length: 42,
+      color: '#10b981',
+      unlocked: false,
+      unlockCost: 120,
+      level: 1,
+      maxLevel: 5
+    },
+    naginata: {
+      id: 'naginata',
+      name: 'Нагината Сёгуна',
+      desc: 'Длинное древковое оружие. Огромная дистанция поражения и мощное отбрасывание.',
+      baseDmg: 15,
+      reach: 155,
+      speed: 0.82,
+      length: 115,
+      color: '#f59e0b',
+      unlocked: false,
+      unlockCost: 220,
+      level: 1,
+      maxLevel: 5
+    }
+  };
+
+  // База данных Боссов со своими уникальными атаками
+  const BOSSES = {
+    lynx: {
+      id: 'lynx',
+      name: 'РЫСЬ (Мастер Теней)',
+      desc: 'Быстрый убийца с когтями. Использует дымовую бомбу-невидимку, серию когтей и бросок сюрикенов.',
+      weaponId: 'claws',
+      hp: 115,
+      reward: 90,
+      accent: '#10b981',
+      attacks: ['SLASH_COMBO', 'KICK', 'SHURIKEN', 'SMOKE_DASH']
+    },
+    hermit: {
+      id: 'hermit',
+      name: 'ОТШЕЛЬНИК (Маг Молний)',
+      desc: 'Старый мастер стихий. Вызывает удары молний с неба, мечет огненные сферы и бьёт в прыжке.',
+      weaponId: 'katana',
+      hp: 135,
+      reward: 130,
+      accent: '#38bdf8',
+      attacks: ['SLASH_COMBO', 'LIGHTNING_STRIKE', 'FIREBALL', 'SPIN_KICK']
+    },
+    shogun: {
+      id: 'shogun',
+      name: 'СЁГУН ПУСТОТЫ (Владыка)',
+      desc: 'Несокрушимый полководец с Нагинатой. Вызывает ударную волну по земле, метеоритный разрез и рывок.',
+      weaponId: 'naginata',
+      hp: 165,
+      reward: 200,
+      accent: '#c084fc',
+      attacks: ['SLASH_COMBO', 'GROUND_WAVE', 'METEOR_SLASH', 'SHURIKEN']
+    }
+  };
+
+  // Прогресс игрока
+  let playerCoins = 150;
+  let equippedWeaponId = 'katana';
+  let selectedBossId = 'lynx';
+  let gameMode = 'SOLO'; // SOLO, LOCAL_2P, LAN_HOST, LAN_CLIENT
+
+  // Состояние боя
+  const keys = {};
+  let gameState = 'MENU';
+  let roundNumber = 1;
+  let p1Wins = 0;
+  let p2Wins = 0;
+  let roundTimer = 60;
+  let timerInterval = null;
+  let screenShake = 0;
+  let slowMoFrames = 0;
+
+  let particles = [];
+  let projectiles = []; // Сюрикены, огненные шары, волны по земле, молнии
+
+  const embers = Array.from({ length: 32 }, () => ({
+    x: Math.random() * width,
+    y: Math.random() * height,
+    r: 1.5 + Math.random() * 2.5,
+    vx: -0.5 - Math.random() * 1.2,
+    vy: 0.4 + Math.random() * 1.0,
+    alpha: 0.2 + Math.random() * 0.6
+  }));
+
+  // ==========================================
+  // ЛОКАЛЬНАЯ СЕТЬ (WebRTC P2P без сервера)
+  // ==========================================
+  let rtcPeer = null;
+  let rtcChannel = null;
+  let lanConnected = false;
+  let remoteKeys = {};
+
+  const lanStatusText = document.getElementById('lan-status-text');
+  const lanSdpBox = document.getElementById('lan-sdp-box');
+
+  function setupDataChannel(channel) {
+    rtcChannel = channel;
+    rtcChannel.onopen = () => {
+      lanConnected = true;
+      lanStatusText.innerHTML = 'Статус: <b style="color:#4ade80">ПОДКЛЮЧЕНО ПО СЕТИ!</b> Нажмите «В БОЙ!»';
+      showBanner('ИГРОК ПОДКЛЮЧЕН!', 1500);
+    };
+    rtcChannel.onclose = () => {
+      lanConnected = false;
+      lanStatusText.innerHTML = 'Соединение разорвано.';
+    };
+    rtcChannel.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'INPUT') {
+          remoteKeys = msg.keys;
+        } else if (msg.type === 'START_MATCH') {
+          if (gameMode === 'LAN_CLIENT') {
+            p1Wins = 0;
+            p2Wins = 0;
+            roundNumber = 1;
+            overlayMenu.classList.add('hidden');
+            startRound();
+          }
+        } else if (msg.type === 'STATE_SYNC' && gameMode === 'LAN_CLIENT') {
+          applySyncState(msg.state);
+        }
+      } catch (err) {}
+    };
+  }
+
+  document.getElementById('btn-lan-host').addEventListener('click', async () => {
+    gameMode = 'LAN_HOST';
+    lanStatusText.textContent = 'Создание комнаты и сбор сетевых адресов... Подождите 1-2 сек...';
+    rtcPeer = new RTCPeerConnection({ iceServers: [] }); // Пустой iceServers работает мгновенно в локальной сети
+    const channel = rtcPeer.createDataChannel('shadow-duel');
+    setupDataChannel(channel);
+
+    rtcPeer.onicecandidate = (e) => {
+      if (e.candidate === null) {
+        lanSdpBox.value = JSON.stringify(rtcPeer.localDescription);
+        lanStatusText.innerHTML = '<b>Шаг 1 готов!</b> Скопируйте код из поля ниже, передайте второму игроку, а затем вставьте его ответный код и нажмите «Подключиться».';
+      }
+    };
+
+    const offer = await rtcPeer.createOffer();
+    await rtcPeer.setLocalDescription(offer);
+  });
+
+  document.getElementById('btn-lan-copy').addEventListener('click', () => {
+    lanSdpBox.select();
+    document.execCommand('copy');
+    lanStatusText.innerHTML = '<b style="color:#fbbf24">Код скопирован в буфер обмена!</b>';
+  });
+
+  document.getElementById('btn-lan-join').addEventListener('click', async () => {
+    const raw = lanSdpBox.value.trim();
+    if (!raw) return;
+    try {
+      const desc = JSON.parse(raw);
+      if (desc.type === 'offer') {
+        gameMode = 'LAN_CLIENT';
+        lanStatusText.textContent = 'Подключение к Хосту...';
+        rtcPeer = new RTCPeerConnection({ iceServers: [] });
+        rtcPeer.ondatachannel = (e) => setupDataChannel(e.channel);
+        rtcPeer.onicecandidate = (e) => {
+          if (e.candidate === null) {
+            lanSdpBox.value = JSON.stringify(rtcPeer.localDescription);
+            lanStatusText.innerHTML = '<b>Шаг 2 готов!</b> Скопируйте этот ответный код и отправьте Хосту, чтобы он нажал «Подключиться».';
+          }
+        };
+        await rtcPeer.setRemoteDescription(desc);
+        const answer = await rtcPeer.createAnswer();
+        await rtcPeer.setLocalDescription(answer);
+      } else if (desc.type === 'answer' && rtcPeer) {
+        await rtcPeer.setRemoteDescription(desc);
+        lanStatusText.innerHTML = '<b style="color:#4ade80">Ответ принят! Установка связи...</b>';
+      }
+    } catch (err) {
+      lanStatusText.textContent = 'Ошибка формата кода. Убедитесь, что скопировали весь текст.';
+    }
+  });
+
+  // ==========================================
+  // СНАРЯДЫ И МАГИЯ БОССОВ
+  // ==========================================
+  function spawnProjectile(opts) {
+    projectiles.push({
+      x: opts.x,
+      y: opts.y,
+      vx: opts.vx || 0,
+      vy: opts.vy || 0,
+      radius: opts.radius || 12,
+      damage: opts.damage || 12,
+      owner: opts.owner,
+      type: opts.type, // 'SHURIKEN', 'FIREBALL', 'WAVE', 'LIGHTNING'
+      life: opts.life || 120,
+      warningTimer: opts.warningTimer || 0,
+      color: opts.color || '#38bdf8'
+    });
+  }
+
+  function updateAndDrawProjectiles() {
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.life--;
+
+      if (pr.warningTimer > 0) {
+        pr.warningTimer--;
+        // Предупреждающий луч молнии
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.setLineDash([8, 8]);
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(pr.x, 0);
+        ctx.lineTo(pr.x, groundY);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      pr.x += pr.vx;
+      pr.y += pr.vy;
+
+      // Отрисовка в зависимости от типа атаки босса
+      ctx.save();
+      if (pr.type === 'SHURIKEN') {
+        ctx.translate(pr.x, pr.y);
+        ctx.rotate(pr.life * 0.45);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.strokeStyle = pr.color;
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 4; k++) {
+          ctx.rotate(Math.PI / 2);
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(14, -4);
+          ctx.lineTo(18, 0);
+          ctx.lineTo(14, 4);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (pr.type === 'FIREBALL' || pr.type === 'SHADOW_ORB') {
+        ctx.fillStyle = pr.color;
+        ctx.shadowColor = pr.color;
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(pr.x, pr.y, pr.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pr.type === 'WAVE') {
+        ctx.fillStyle = pr.color;
+        ctx.shadowColor = pr.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.moveTo(pr.x - 18, groundY);
+        ctx.quadraticCurveTo(pr.x, groundY - 58, pr.x + 18, groundY);
+        ctx.fill();
+      } else if (pr.type === 'LIGHTNING') {
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 20;
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(pr.x, 0);
+        let curY = 0;
+        while (curY < groundY) {
+          curY += 35;
+          ctx.lineTo(pr.x + (Math.random() - 0.5) * 34, curY);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Проверка столкновения с целью
+      const target = pr.owner === player ? enemy : player;
+      if (target && target.state !== 'DEAD' && gameState === 'FIGHT') {
+        const hitX = Math.abs(target.x - pr.x) < (pr.type === 'LIGHTNING' ? 32 : pr.radius + 22);
+        const hitY = pr.type === 'LIGHTNING'
+          ? true
+          : pr.type === 'WAVE'
+            ? (target.y >= groundY - 35)
+            : Math.abs((target.y - 55) - pr.y) < pr.radius + 35;
+
+        if (hitX && hitY) {
+          target.takeDamage(pr.damage, pr.vx >= 0 ? 8 : -8, pr.owner);
+          spawnSparks(pr.x, target.y - 55, pr.color, 15);
+          if (pr.type !== 'LIGHTNING') {
+            projectiles.splice(i, 1);
+            continue;
+          } else {
+            pr.damage = 0; // Молния бьет один раз
+          }
+        }
+      }
+
+      if (pr.life <= 0 || pr.x < -50 || pr.x > width + 50) {
+        projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  // ==========================================
+  // КЛАСС БОЙЦА
+  // ==========================================
+  class Fighter {
+    constructor({ x, facing, isPlayer, controlType, weaponId, colorAccent }) {
+      this.x = x;
+      this.y = groundY;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = facing;
+      this.isPlayer = isPlayer;
+      this.controlType = controlType; // 'P1', 'P2_LOCAL', 'AI', 'LAN_REMOTE'
+      this.weaponId = weaponId;
+      this.colorAccent = colorAccent;
+
+      this.maxHp = 100;
+      this.hp = 100;
+      this.stamina = 100;
+      this.shadowEnergy = 0;
+
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.comboStep = 0;
+      this.comboQueued = false;
+      this.hasHitThisSwing = false;
+      this.dashCooldown = 0;
+      this.invisibleTimer = 0;
+
+      this.animTime = 0;
+      this.aiDecisionTimer = 0;
+      this.aiAction = 'IDLE';
+    }
+
+    get weapon() {
+      return WEAPONS[this.weaponId] || WEAPONS.katana;
+    }
+
+    get weaponDamage() {
+      const w = this.weapon;
+      return Math.round(w.baseDmg * (1 + (w.level - 1) * 0.22));
+    }
+
+    reset(x, facing, customMaxHp = 100) {
+      this.x = x;
+      this.y = groundY;
+      this.vx = 0;
+      this.vy = 0;
+      this.facing = facing;
+      this.maxHp = customMaxHp;
+      this.hp = customMaxHp;
+      this.stamina = 100;
+      this.shadowEnergy = 0;
+      this.state = 'IDLE';
+      this.stateTimer = 0;
+      this.comboStep = 0;
+      this.comboQueued = false;
+      this.hasHitThisSwing = false;
+      this.invisibleTimer = 0;
+    }
+
+    get isGrounded() {
+      return this.y >= groundY - 1;
+    }
+
+    startAttack(type) {
+      if (this.stamina < 10) return;
+      const spd = this.weapon.speed;
+
+      if (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP') {
+        if (type === 'SLASH') {
+          this.state = 'ATTACK_SLASH1';
+          this.comboStep = 1;
+          this.stateTimer = Math.round(25 / spd);
+          this.stamina -= 12;
+          this.hasHitThisSwing = false;
+          this.comboQueued = false;
+          this.vx = this.facing * 4.5;
+        } else if (type === 'KICK') {
+          this.state = 'ATTACK_KICK';
+          this.stateTimer = 28;
+          this.stamina -= 15;
+          this.hasHitThisSwing = false;
+          this.vx = this.facing * 6;
+        } else if (type === 'SPIN_KICK') {
+          this.state = 'ATTACK_SPIN_KICK';
+          this.stateTimer = 34;
+          this.stamina -= 20;
+          this.hasHitThisSwing = false;
+          this.vy = -8;
+          this.vx = this.facing * 8;
+        } else if (type === 'METEOR_SLASH') {
+          this.state = 'ATTACK_METEOR';
+          this.stateTimer = 38;
+          this.stamina -= 25;
+          this.hasHitThisSwing = false;
+          this.vy = -12;
+          this.vx = this.facing * 9;
+        }
+      } else if ((this.state === 'ATTACK_SLASH1' || this.state === 'ATTACK_SLASH2') && type === 'SLASH' && this.stateTimer < 16) {
+        this.comboQueued = true;
+      }
+    }
+
+    useShadowMagic() {
+      if (this.shadowEnergy < 100) return;
+      this.shadowEnergy = 0;
+      this.state = 'ATTACK_MAGIC';
+      this.stateTimer = 24;
+      spawnSparks(this.x, this.y - 60, this.colorAccent, 25);
+      spawnProjectile({
+        x: this.x + this.facing * 45,
+        y: this.y - 65,
+        vx: this.facing * 12,
+        vy: 0,
+        radius: 18,
+        damage: 24 + this.weapon.level * 3,
+        owner: this,
+        type: 'SHADOW_ORB',
+        color: this.colorAccent
+      });
+    }
+
+    startDash(dir) {
+      if (this.dashCooldown > 0 || this.stamina < 18) return;
+      if (this.state === 'IDLE' || this.state === 'WALK') {
+        this.state = 'DASH';
+        this.stateTimer = 14;
+        this.dashCooldown = 32;
+        this.stamina -= 18;
+        this.vx = dir * 15;
+        spawnDust(this.x, groundY, 7);
+      }
+    }
+
+    takeDamage(amount, knockbackX, attacker) {
+      if (this.state === 'DEAD' || this.state === 'DASH') return;
+
+      const isFacingAttacker = (attacker.x > this.x && this.facing === 1) || (attacker.x < this.x && this.facing === -1);
+      if (this.state === 'BLOCK' && isFacingAttacker && this.stamina > 5) {
+        const reduced = Math.max(1, Math.ceil(amount * 0.15));
+        this.hp = Math.max(0, this.hp - reduced);
+        this.stamina = Math.max(0, this.stamina - amount * 0.7);
+        this.shadowEnergy = Math.min(100, this.shadowEnergy + 12);
+        this.vx = knockbackX * 0.4;
+        spawnSparks(this.x + this.facing * 20, this.y - 75, '#38bdf8', 14);
+        screenShake = 4;
+      } else {
+        this.hp = Math.max(0, this.hp - amount);
+        this.shadowEnergy = Math.min(100, this.shadowEnergy + 18);
+        if (attacker) attacker.shadowEnergy = Math.min(100, attacker.shadowEnergy + 15);
+        this.vx = knockbackX;
+        this.vy = -2.5;
+        this.state = 'HITSTUN';
+        this.stateTimer = 16;
+        this.invisibleTimer = 0;
+        spawnSparks(this.x, this.y - 75, '#ef4444', 20);
+        screenShake = 9;
+        slowMoFrames = 3;
+      }
+
+      if (this.hp <= 0) {
+        this.state = 'DEAD';
+        this.vy = -6;
+        this.vx = knockbackX * 1.3;
+        slowMoFrames = 14;
+        screenShake = 14;
+      }
+    }
+
+    update(opponent) {
+      this.animTime += 0.14;
+      if (this.dashCooldown > 0) this.dashCooldown--;
+      if (this.invisibleTimer > 0) this.invisibleTimer--;
+
+      if (this.state !== 'BLOCK' && !this.state.startsWith('ATTACK')) {
+        this.stamina = Math.min(100, this.stamina + 0.38);
+      }
+
+      if (this.state === 'IDLE' || this.state === 'WALK' || this.state === 'BLOCK') {
+        this.facing = opponent.x >= this.x ? 1 : -1;
+      }
+
+      if (gameState === 'FIGHT' && this.state !== 'DEAD') {
+        if (this.controlType === 'P1') this.handleInputMap(keys, 'P1');
+        else if (this.controlType === 'P2_LOCAL') this.handleInputMap(keys, 'P2');
+        else if (this.controlType === 'LAN_REMOTE') this.handleInputMap(remoteKeys, 'P1');
+        else if (this.controlType === 'AI') this.handleBossAI(opponent);
+      }
+
+      // Переходы комбо из 3 ударов
+      if (this.stateTimer > 0) {
+        this.stateTimer--;
+        if (this.stateTimer === 0) {
+          const spd = this.weapon.speed;
+          if (this.state === 'ATTACK_SLASH1' && this.comboQueued && this.stamina >= 12) {
+            this.state = 'ATTACK_SLASH2';
+            this.comboStep = 2;
+            this.stateTimer = Math.round(24 / spd);
+            this.stamina -= 12;
+            this.hasHitThisSwing = false;
+            this.comboQueued = false;
+            this.vx = this.facing * 6.5;
+          } else if (this.state === 'ATTACK_SLASH2' && this.comboQueued && this.stamina >= 14) {
+            this.state = 'ATTACK_SLASH3';
+            this.comboStep = 3;
+            this.stateTimer = Math.round(28 / spd);
+            this.stamina -= 14;
+            this.hasHitThisSwing = false;
+            this.comboQueued = false;
+            this.vx = this.facing * 8.5;
+          } else if (this.state !== 'DEAD') {
+            this.state = this.isGrounded ? 'IDLE' : 'JUMP';
+          }
+        }
+      }
+
+      this.x += this.vx;
+      this.y += this.vy;
+
+      if (!this.isGrounded) {
+        this.vy += 0.75;
+      } else {
+        this.y = groundY;
+        this.vy = 0;
+        if (this.state === 'JUMP') this.state = 'IDLE';
+      }
+
+      this.vx *= this.isGrounded ? 0.8 : 0.94;
+
+      const margin = 55;
+      if (this.x < margin) this.x = margin;
+      if (this.x > width - margin) this.x = width - margin;
+
+      if (gameState === 'FIGHT' && !this.hasHitThisSwing && opponent.state !== 'DEAD') {
+        this.checkHitbox(opponent);
+      }
+    }
+
+    handleInputMap(inputObj, scheme) {
+      const canMove = this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP';
+      const isLeft = scheme === 'P1' ? (inputObj['KeyA'] || (gameMode !== 'LOCAL_2P' && inputObj['ArrowLeft'])) : inputObj['ArrowLeft'];
+      const isRight = scheme === 'P1' ? (inputObj['KeyD'] || (gameMode !== 'LOCAL_2P' && inputObj['ArrowRight'])) : inputObj['ArrowRight'];
+      const isUp = scheme === 'P1' ? (inputObj['KeyW'] || (gameMode !== 'LOCAL_2P' && inputObj['ArrowUp'])) : inputObj['ArrowUp'];
+      const isDown = scheme === 'P1' ? (inputObj['KeyS'] || (gameMode !== 'LOCAL_2P' && inputObj['ArrowDown'])) : inputObj['ArrowDown'];
+      const isSlash = scheme === 'P1' ? (inputObj['KeyJ'] || inputObj['KeyZ']) : (inputObj['Numpad1'] || inputObj['Comma']);
+      const isKick = scheme === 'P1' ? (inputObj['KeyK'] || inputObj['KeyX']) : (inputObj['Numpad2'] || inputObj['Period']);
+      const isBlock = scheme === 'P1' ? (inputObj['KeyL'] || inputObj['KeyC']) : (inputObj['Numpad3'] || inputObj['Slash']);
+      const isMagic = scheme === 'P1' ? inputObj['KeyU'] : inputObj['Numpad0'];
+
+      if (isBlock) {
+        if (this.isGrounded && (canMove || this.state === 'BLOCK')) {
+          this.state = 'BLOCK';
+          this.vx = 0;
+          return;
+        }
+      } else if (this.state === 'BLOCK') {
+        this.state = 'IDLE';
+      }
+
+      if (isMagic) this.useShadowMagic();
+      if (isSlash) this.startAttack('SLASH');
+      else if (isKick) this.startAttack('KICK');
+
+      if (canMove) {
+        let moveDir = 0;
+        if (isLeft) moveDir -= 1;
+        if (isRight) moveDir += 1;
+
+        if (isDown && moveDir !== 0) {
+          this.startDash(moveDir);
+          return;
+        }
+
+        if (moveDir !== 0) {
+          this.vx = moveDir * 5.2;
+          if (this.isGrounded) this.state = 'WALK';
+        } else if (this.isGrounded && this.state === 'WALK') {
+          this.state = 'IDLE';
+        }
+
+        if (isUp && this.isGrounded) {
+          this.vy = -15.5;
+          this.state = 'JUMP';
+          spawnDust(this.x, groundY, 5);
+        }
+      }
+    }
+
+    handleBossAI(opponent) {
+      const boss = BOSSES[selectedBossId] || BOSSES.lynx;
+      this.aiDecisionTimer--;
+      const dist = Math.abs(opponent.x - this.x);
+
+      if (this.aiDecisionTimer <= 0) {
+        this.aiDecisionTimer = 14 + Math.floor(Math.random() * 14);
+
+        if (opponent.state.startsWith('ATTACK') && dist < 135 && Math.random() < 0.52) {
+          this.aiAction = Math.random() < 0.6 ? 'BLOCK' : 'DASH_BACK';
+        } else if (dist > 165) {
+          // Дальние спецатаки боссов
+          const r = Math.random();
+          if (r < 0.35 && boss.attacks.includes('SHURIKEN')) this.aiAction = 'SHURIKEN';
+          else if (r < 0.35 && boss.attacks.includes('FIREBALL')) this.aiAction = 'FIREBALL';
+          else if (r < 0.35 && boss.attacks.includes('GROUND_WAVE')) this.aiAction = 'GROUND_WAVE';
+          else if (r < 0.55 && boss.attacks.includes('LIGHTNING_STRIKE')) this.aiAction = 'LIGHTNING_STRIKE';
+          else if (r < 0.55 && boss.attacks.includes('SMOKE_DASH')) this.aiAction = 'SMOKE_DASH';
+          else this.aiAction = 'APPROACH';
+        } else {
+          // Ближний бой боссов
+          const r = Math.random();
+          if (r < 0.42) this.aiAction = 'SLASH_COMBO';
+          else if (r < 0.65 && boss.attacks.includes('METEOR_SLASH')) this.aiAction = 'METEOR_SLASH';
+          else if (r < 0.65 && boss.attacks.includes('SPIN_KICK')) this.aiAction = 'SPIN_KICK';
+          else if (r < 0.80) this.aiAction = 'KICK';
+          else this.aiAction = 'DASH_BACK';
+        }
+      }
+
+      const canMove = this.state === 'IDLE' || this.state === 'WALK' || this.state === 'JUMP';
+
+      if (this.aiAction === 'BLOCK' && (canMove || this.state === 'BLOCK')) {
+        this.state = 'BLOCK';
+        return;
+      } else if (this.state === 'BLOCK') {
+        this.state = 'IDLE';
+      }
+
+      if (this.aiAction === 'APPROACH' && canMove) {
+        this.vx = this.facing * 4.9;
+        if (this.isGrounded) this.state = 'WALK';
+      } else if (this.aiAction === 'DASH_BACK') {
+        this.startDash(-this.facing);
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'SLASH_COMBO') {
+        this.startAttack('SLASH');
+        if (this.state.startsWith('ATTACK_SLASH')) this.comboQueued = true;
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'KICK') {
+        this.startAttack('KICK');
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'SPIN_KICK') {
+        this.startAttack('SPIN_KICK');
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'METEOR_SLASH') {
+        this.startAttack('METEOR_SLASH');
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'SMOKE_DASH' && canMove) {
+        // Телепорт за спину с дымовой завесой (Рысь)
+        spawnDust(this.x, this.y - 40, 18);
+        this.invisibleTimer = 55;
+        this.x = Math.max(70, Math.min(width - 70, opponent.x + opponent.facing * -80));
+        this.facing = opponent.x >= this.x ? 1 : -1;
+        spawnDust(this.x, this.y - 40, 18);
+        this.aiAction = 'SLASH_COMBO';
+      } else if (this.aiAction === 'SHURIKEN' && canMove) {
+        this.state = 'ATTACK_MAGIC';
+        this.stateTimer = 18;
+        [-1.5, 1.5].forEach(vy => {
+          spawnProjectile({
+            x: this.x + this.facing * 30,
+            y: this.y - 68,
+            vx: this.facing * 11,
+            vy,
+            radius: 10,
+            damage: 9,
+            owner: this,
+            type: 'SHURIKEN',
+            color: boss.accent
+          });
+        });
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'FIREBALL' && canMove) {
+        this.state = 'ATTACK_MAGIC';
+        this.stateTimer = 22;
+        spawnProjectile({
+          x: this.x + this.facing * 35,
+          y: this.y - 65,
+          vx: this.facing * 9.5,
+          vy: 0,
+          radius: 16,
+          damage: 15,
+          owner: this,
+          type: 'FIREBALL',
+          color: '#38bdf8'
+        });
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'LIGHTNING_STRIKE' && canMove) {
+        this.state = 'ATTACK_MAGIC';
+        this.stateTimer = 24;
+        spawnProjectile({
+          x: opponent.x,
+          y: groundY,
+          vx: 0,
+          vy: 0,
+          damage: 18,
+          owner: this,
+          type: 'LIGHTNING',
+          warningTimer: 35,
+          life: 48,
+          color: '#38bdf8'
+        });
+        this.aiAction = 'IDLE';
+      } else if (this.aiAction === 'GROUND_WAVE' && canMove) {
+        this.state = 'ATTACK_SLASH3';
+        this.stateTimer = 25;
+        spawnProjectile({
+          x: this.x + this.facing * 45,
+          y: groundY,
+          vx: this.facing * 10,
+          vy: 0,
+          radius: 22,
+          damage: 17,
+          owner: this,
+          type: 'WAVE',
+          color: '#c084fc'
+        });
+        this.aiAction = 'IDLE';
+      } else if (canMove && this.isGrounded) {
+        this.state = 'IDLE';
+      }
+    }
+
+    checkHitbox(opponent) {
+      let active = false;
+      let reach = this.weapon.reach;
+      let damage = this.weaponDamage;
+      let kb = this.facing * 8;
+
+      if (this.state === 'ATTACK_SLASH1' && this.stateTimer >= 8 && this.stateTimer <= 16) {
+        active = true;
+      } else if (this.state === 'ATTACK_SLASH2' && this.stateTimer >= 8 && this.stateTimer <= 16) {
+        active = true;
+        damage = Math.round(damage * 1.2);
+        kb = this.facing * 10;
+      } else if (this.state === 'ATTACK_SLASH3' && this.stateTimer >= 8 && this.stateTimer <= 18) {
+        active = true;
+        reach += 15;
+        damage = Math.round(damage * 1.45);
+        kb = this.facing * 14;
+      } else if (this.state === 'ATTACK_KICK' && this.stateTimer >= 10 && this.stateTimer <= 19) {
+        active = true;
+        reach = 102;
+        damage = 12;
+        kb = this.facing * 12;
+      } else if (this.state === 'ATTACK_SPIN_KICK' && this.stateTimer >= 10 && this.stateTimer <= 24) {
+        active = true;
+        reach = 115;
+        damage = 16;
+        kb = this.facing * 14;
+      } else if (this.state === 'ATTACK_METEOR' && this.stateTimer >= 8 && this.stateTimer <= 22) {
+        active = true;
+        reach = 140;
+        damage = 22;
+        kb = this.facing * 16;
+      }
+
+      if (active) {
+        const dx = (opponent.x - this.x) * this.facing;
+        const dy = Math.abs(opponent.y - this.y);
+        if (dx > -15 && dx <= reach && dy < 85) {
+          this.hasHitThisSwing = true;
+          opponent.takeDamage(damage, kb, this);
+        }
+      }
+    }
+
+    draw() {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+
+      if (this.invisibleTimer > 0) {
+        ctx.globalAlpha = 0.22;
+      }
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(0, 4, 34, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.scale(this.facing, 1);
+
+      if (this.state === 'DEAD') {
+        ctx.translate(0, -14);
+        ctx.rotate(-Math.PI / 2);
+      }
+
+      const breath = Math.sin(this.animTime) * 2.5;
+      let torsoAngle = 0.08;
+      let frontLegAngle = 0.25;
+      let backLegAngle = -0.3;
+      let frontArmAngle = 0.4;
+      let weaponAngle = -0.7;
+
+      if (this.state === 'WALK') {
+        const stride = Math.sin(this.animTime * 1.8) * 0.55;
+        frontLegAngle = stride;
+        backLegAngle = -stride;
+        torsoAngle = 0.16;
+      } else if (this.state === 'JUMP') {
+        frontLegAngle = 0.65;
+        backLegAngle = -0.45;
+      } else if (this.state === 'BLOCK') {
+        torsoAngle = -0.1;
+        frontArmAngle = -0.6;
+        weaponAngle = -1.45;
+      } else if (this.state === 'HITSTUN') {
+        torsoAngle = -0.35;
+      } else if (this.state === 'ATTACK_SLASH1') {
+        const p = 1 - this.stateTimer / 25;
+        torsoAngle = 0.35;
+        frontArmAngle = -1.2 + p * 2.5;
+        weaponAngle = -1.6 + p * 3.1;
+      } else if (this.state === 'ATTACK_SLASH2') {
+        const p = 1 - this.stateTimer / 24;
+        torsoAngle = 0.4;
+        frontArmAngle = 1.2 - p * 2.4;
+        weaponAngle = 1.5 - p * 3.0;
+      } else if (this.state === 'ATTACK_SLASH3' || this.state === 'ATTACK_METEOR') {
+        const p = 1 - this.stateTimer / 30;
+        torsoAngle = 0.55;
+        frontArmAngle = -1.8 + p * 3.2;
+        weaponAngle = -1.8 + p * 3.4;
+      } else if (this.state === 'ATTACK_KICK' || this.state === 'ATTACK_SPIN_KICK') {
+        const p = 1 - this.stateTimer / 30;
+        torsoAngle = -0.45;
+        frontLegAngle = -1.65 * Math.sin(p * Math.PI);
+        backLegAngle = 0.2;
+      }
+
+      ctx.strokeStyle = '#050507';
+      ctx.fillStyle = '#050507';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const hipY = -54 + (this.state === 'IDLE' ? breath * 0.5 : 0);
+
+      // Задняя нога
+      this.drawLimb(0, hipY, backLegAngle, 28, 28, 11);
+
+      // Торс
+      ctx.save();
+      ctx.translate(0, hipY);
+      ctx.rotate(torsoAngle);
+
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -42);
+      ctx.stroke();
+
+      // Голова
+      ctx.beginPath();
+      ctx.arc(2, -55, 12.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Светящиеся глаза
+      ctx.fillStyle = this.colorAccent;
+      ctx.shadowColor = this.colorAccent;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.ellipse(9, -56, 3.5, 1.8, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Повязка
+      ctx.strokeStyle = this.colorAccent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-8, -58);
+      ctx.quadraticCurveTo(-22, -62 + Math.sin(this.animTime * 2) * 5, -34, -52 + Math.cos(this.animTime * 2) * 6);
+      ctx.stroke();
+
+      // Передняя рука и выбранное оружие
+      ctx.save();
+      ctx.translate(2, -38);
+      ctx.rotate(frontArmAngle);
+
+      ctx.strokeStyle = '#050507';
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(28, 6);
+      ctx.stroke();
+
+      ctx.translate(28, 6);
+      ctx.rotate(weaponAngle);
+
+      this.drawWeaponVisual();
+
+      ctx.restore();
+      ctx.restore();
+
+      // Передняя нога
+      this.drawLimb(0, hipY, frontLegAngle, 28, 28, 11.5);
+
+      if (this.state === 'BLOCK') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 12;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(24, -65, 38, -0.8, 0.8);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    }
+
+    drawWeaponVisual() {
+      const w = this.weapon;
+      const glowColor = w.level >= 3 ? '#fbbf24' : this.colorAccent;
+
+      if (w.id === 'claws') {
+        // 3 параллельных лезвия когтей
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 2.5;
+        for (let offset = -5; offset <= 5; offset += 5) {
+          ctx.beginPath();
+          ctx.moveTo(0, offset);
+          ctx.quadraticCurveTo(22, offset - 2, w.length, offset + 4);
+          ctx.stroke();
+        }
+      } else if (w.id === 'naginata') {
+        // Длинное древко + изогнутое лезвие
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-35, 0);
+        ctx.lineTo(75, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(75, 0);
+        ctx.quadraticCurveTo(98, -6, w.length, -12);
+        ctx.stroke();
+      } else {
+        // Катана
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(-8, 0);
+        ctx.lineTo(6, 0);
+        ctx.stroke();
+
+        ctx.strokeStyle = glowColor;
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(6, 0);
+        ctx.quadraticCurveTo(45, -2, w.length, -5);
+        ctx.stroke();
+      }
+
+      if (this.state.startsWith('ATTACK_SLASH') || this.state === 'ATTACK_METEOR') {
+        ctx.strokeStyle = glowColor;
+        ctx.globalAlpha = 0.4;
+        ctx.lineWidth = 18;
+        ctx.beginPath();
+        ctx.arc(0, 0, w.length * 0.88, -0.5, 0.4);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    drawLimb(x, y, angle, len1, len2, thickness) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+      ctx.strokeStyle = '#050507';
+      ctx.lineWidth = thickness;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, len1);
+      ctx.stroke();
+
+      ctx.translate(0, len1);
+      ctx.rotate(angle < 0 ? 0.35 : 0.15);
+      ctx.lineWidth = thickness * 0.85;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, len2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  const player = new Fighter({
+    x: width * 0.28,
+    facing: 1,
+    isPlayer: true,
+    controlType: 'P1',
+    weaponId: 'katana',
+    colorAccent: '#38bdf8'
+  });
+
+  const enemy = new Fighter({
+    x: width * 0.72,
+    facing: -1,
+    isPlayer: false,
+    controlType: 'AI',
+    weaponId: 'claws',
+    colorAccent: '#10b981'
+  });
+
+  function spawnSparks(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 8;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        life: 16 + Math.random() * 14,
+        maxLife: 30,
+        color,
+        size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function spawnDust(x, y, count) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: x + (Math.random() - 0.5) * 30,
+        y: y - 2,
+        vx: (Math.random() - 0.5) * 3,
+        vy: -0.5 - Math.random() * 1.5,
+        life: 18 + Math.random() * 10,
+        maxLife: 28,
+        color: 'rgba(203, 213, 225, 0.45)',
+        size: 4 + Math.random() * 5
+      });
+    }
+  }
+
+  // ==========================================
+  // ИНТЕРФЕЙС МЕНЮ (ОРУЖЕЙНАЯ, БОССЫ, РЕЖИМЫ)
+  // ==========================================
+  function renderMenuUI() {
+    document.getElementById('menu-coins').textContent = playerCoins;
+    document.getElementById('coins-hud').textContent = `🪙 ${playerCoins}`;
+
+    // Карточки Боссов
+    const bossContainer = document.getElementById('boss-cards');
+    bossContainer.innerHTML = '';
+    Object.values(BOSSES).forEach(b => {
+      const card = document.createElement('div');
+      card.className = `card ${selectedBossId === b.id ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div>
+          <h3>${b.name}</h3>
+          <p>${b.desc}</p>
+          <div class="stat-line">Здоровье: ${b.hp} HP • Награда: +${b.reward} 🪙</div>
+        </div>
+        <div class="card-actions">
+          <button class="btn-small equip">${selectedBossId === b.id ? 'ВЫБРАН' : 'ВЫБРАТЬ БОССА'}</button>
+        </div>
+      `;
+      card.querySelector('button').onclick = () => {
+        selectedBossId = b.id;
+        gameMode = 'SOLO';
+        renderMenuUI();
+      };
+      bossContainer.appendChild(card);
+    });
+
+    // Карточки Оружия и Прокачки
+    const weaponContainer = document.getElementById('weapon-cards');
+    weaponContainer.innerHTML = '';
+    Object.values(WEAPONS).forEach(w => {
+      const dmg = Math.round(w.baseDmg * (1 + (w.level - 1) * 0.22));
+      const upgradeCost = w.level * 60;
+      const isEquipped = equippedWeaponId === w.id;
+
+      const card = document.createElement('div');
+      card.className = `card ${isEquipped ? 'selected' : ''}`;
+      card.innerHTML = `
+        <div>
+          <h3>${w.name} <span>Ур.${w.level}/${w.maxLevel}</span></h3>
+          <p>${w.desc}</p>
+          <div class="stat-line">Урон: ${dmg} • Скорость: ${Math.round(w.speed * 100)}%</div>
+        </div>
+        <div class="card-actions">
+          ${!w.unlocked
+            ? `<button class="btn-small upgrade" ${playerCoins < w.unlockCost ? 'disabled' : ''}>Купить (${w.unlockCost} 🪙)</button>`
+            : `<button class="btn-small equip">${isEquipped ? 'ЭКИПИРОВАНО' : 'ВЗЯТЬ В БОЙ'}</button>
+               ${w.level < w.maxLevel
+                 ? `<button class="btn-small upgrade" ${playerCoins < upgradeCost ? 'disabled' : ''}>Улучшить (${upgradeCost} 🪙)</button>`
+                 : `<button class="btn-small" disabled>МАКС. УР.</button>`}`
+          }
+        </div>
+      `;
+
+      const btns = card.querySelectorAll('button');
+      if (!w.unlocked) {
+        btns[0].onclick = () => {
+          if (playerCoins >= w.unlockCost) {
+            playerCoins -= w.unlockCost;
+            w.unlocked = true;
+            equippedWeaponId = w.id;
+            renderMenuUI();
+          }
+        };
+      } else {
+        btns[0].onclick = () => {
+          equippedWeaponId = w.id;
+          renderMenuUI();
+        };
+        if (btns[1] && w.level < w.maxLevel) {
+          btns[1].onclick = () => {
+            if (playerCoins >= upgradeCost) {
+              playerCoins -= upgradeCost;
+              w.level++;
+              renderMenuUI();
+            }
+          };
+        }
+      }
+      weaponContainer.appendChild(card);
+    });
+  }
+
+  // Переключение вкладок
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.getAttribute('data-tab')).classList.add('active');
+    });
+  });
+
+  document.getElementById('btn-mode-solo').addEventListener('click', () => {
+    gameMode = 'SOLO';
+    lanStatusText.innerHTML = 'Режим: <b>Одиночный бой против Босса</b>.';
+  });
+
+  document.getElementById('btn-mode-local2p').addEventListener('click', () => {
+    gameMode = 'LOCAL_2P';
+    lanStatusText.innerHTML = 'Режим: <b>2 Игрока на одном устройстве</b> (Игрок 1: WASD+JKL, Игрок 2: Стрелки+123).';
+  });
+
+  // ==========================================
+  // ИГРОВОЙ ПРОЦЕСС И СИНХРОНИЗАЦИЯ
+  // ==========================================
+  function drawBackground() {
+    const moonX = width * 0.5;
+    const moonY = height * 0.34;
+    const moonRadius = Math.min(width, height) * 0.19;
+
+    const moonGrad = ctx.createRadialGradient(moonX, moonY, moonRadius * 0.2, moonX, moonY, moonRadius * 1.5);
+    moonGrad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+    moonGrad.addColorStop(0.65, 'rgba(245, 158, 11, 0.75)');
+    moonGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+
+    ctx.fillStyle = moonGrad;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, moonRadius * 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#1b0916';
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(0, groundY - 120);
+    ctx.lineTo(width * 0.22, groundY - 210);
+    ctx.lineTo(width * 0.45, groundY - 110);
+    ctx.lineTo(width * 0.75, groundY - 230);
+    ctx.lineTo(width, groundY - 130);
+    ctx.lineTo(width, groundY);
+    ctx.fill();
+
+    const toriiX = width * 0.5;
+    ctx.fillStyle = '#12060e';
+    ctx.fillRect(toriiX - 95, groundY - 180, 14, 180);
+    ctx.fillRect(toriiX + 81, groundY - 180, 14, 180);
+    ctx.fillRect(toriiX - 125, groundY - 185, 250, 16);
+    ctx.fillRect(toriiX - 108, groundY - 150, 216, 10);
+
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY);
+    ctx.lineTo(width, groundY);
+    ctx.stroke();
+
+    embers.forEach(e => {
+      e.x += e.vx;
+      e.y += e.vy;
+      if (e.x < 0) e.x = width;
+      if (e.y > groundY) {
+        e.y = 0;
+        e.x = Math.random() * width;
+      }
+      ctx.fillStyle = `rgba(251, 191, 36, ${e.alpha})`;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function showBanner(text, duration = 1200) {
+    banner.textContent = text;
+    banner.classList.add('show');
+    setTimeout(() => banner.classList.remove('show'), duration);
+  }
+
+  function updateHUD() {
+    p1HpEl.style.width = `${(player.hp / player.maxHp) * 100}%`;
+    p1TrailEl.style.width = `${(player.hp / player.maxHp) * 100}%`;
+    p1StaminaEl.style.width = `${player.stamina}%`;
+    p1ShadowEl.style.width = `${player.shadowEnergy}%`;
+
+    p2HpEl.style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+    p2TrailEl.style.width = `${(enemy.hp / enemy.maxHp) * 100}%`;
+    p2StaminaEl.style.width = `${enemy.stamina}%`;
+    p2ShadowEl.style.width = `${enemy.shadowEnergy}%`;
+
+    document.querySelectorAll('#p1-rounds .dot').forEach((d, i) => d.classList.toggle('won', i < p1Wins));
+    document.querySelectorAll('#p2-rounds .dot').forEach((d, i) => d.classList.toggle('won', i < p2Wins));
+  }
+
+  function startRound() {
+    gameState = 'INTRO';
+    roundTimer = 60;
+    timerBox.textContent = roundTimer;
+    projectiles = [];
+    particles = [];
+
+    const w1 = WEAPONS[equippedWeaponId];
+    player.weaponId = equippedWeaponId;
+    player.colorAccent = w1.color;
+    player.controlType = 'P1';
+    player.reset(width * 0.28, 1, 100 + (w1.level - 1) * 10);
+
+    document.getElementById('p1-weapon-badge').textContent = `${w1.name} Ур.${w1.level}`;
+
+    if (gameMode === 'SOLO') {
+      const boss = BOSSES[selectedBossId];
+      enemy.weaponId = boss.weaponId;
+      enemy.colorAccent = boss.accent;
+      enemy.controlType = 'AI';
+      enemy.reset(width * 0.72, -1, boss.hp);
+      document.getElementById('p2-name-label').textContent = boss.name;
+      document.getElementById('p2-weapon-badge').textContent = 'БОСС';
+    } else if (gameMode === 'LOCAL_2P') {
+      enemy.weaponId = 'naginata';
+      enemy.colorAccent = '#f59e0b';
+      enemy.controlType = 'P2_LOCAL';
+      enemy.reset(width * 0.72, -1, 110);
+      document.getElementById('p2-name-label').textContent = 'ИГРОК 2';
+      document.getElementById('p2-weapon-badge').textContent = 'Нагината';
+    } else {
+      enemy.weaponId = 'katana';
+      enemy.colorAccent = '#c084fc';
+      enemy.controlType = gameMode === 'LAN_HOST' ? 'LAN_REMOTE' : 'P1';
+      if (gameMode === 'LAN_CLIENT') {
+        player.controlType = 'LAN_REMOTE';
+      }
+      enemy.reset(width * 0.72, -1, 110);
+      document.getElementById('p2-name-label').textContent = 'СЕТЕВОЙ СОПЕРНИК';
+      document.getElementById('p2-weapon-badge').textContent = 'LAN P2P';
+    }
+
+    updateHUD();
+
+    showBanner(`РАУНД ${roundNumber}`, 1000);
+    setTimeout(() => {
+      showBanner('В БОЙ!', 800);
+      gameState = 'FIGHT';
+      clearInterval(timerInterval);
+      timerInterval = setInterval(() => {
+        if (gameState !== 'FIGHT') return;
+        roundTimer--;
+        timerBox.textContent = roundTimer;
+        if (roundTimer <= 0) {
+          endRound(player.hp >= enemy.hp ? 'PLAYER' : 'ENEMY');
+        }
+      }, 1000);
+    }, 1150);
+  }
+
+  function endRound(winner) {
+    if (gameState !== 'FIGHT') return;
+    gameState = 'ROUND_OVER';
+    clearInterval(timerInterval);
+
+    if (winner === 'PLAYER') {
+      p1Wins++;
+      showBanner('ПОБЕДА В РАУНДЕ', 1500);
+    } else {
+      p2Wins++;
+      showBanner('РАУНД ПРОИГРАН', 1500);
+    }
+    updateHUD();
+
+    setTimeout(() => {
+      if (p1Wins >= 2 || p2Wins >= 2) {
+        gameState = 'MATCH_OVER';
+        if (p1Wins >= 2) {
+          const reward = gameMode === 'SOLO' ? BOSSES[selectedBossId].reward : 80;
+          playerCoins += reward;
+          menuTitle.textContent = `ПОБЕДА! (+${reward} 🪙)`;
+        } else {
+          playerCoins += 20;
+          menuTitle.textContent = 'ПОРАЖЕНИЕ (+20 🪙)';
+        }
+        renderMenuUI();
+        overlayMenu.classList.remove('hidden');
+        startBtn.textContent = 'СНОВА В БОЙ';
+      } else {
+        roundNumber++;
+        startRound();
+      }
+    }, 1900);
+  }
+
+  startBtn.addEventListener('click', () => {
+    p1Wins = 0;
+    p2Wins = 0;
+    roundNumber = 1;
+    overlayMenu.classList.add('hidden');
+    if (gameMode === 'LAN_HOST' && rtcChannel && rtcChannel.readyState === 'open') {
+      rtcChannel.send(JSON.stringify({ type: 'START_MATCH' }));
+    }
+    startRound();
+  });
+
+  function applySyncState(st) {
+    player.x = st.p1.x; player.y = st.p1.y; player.hp = st.p1.hp; player.state = st.p1.state; player.facing = st.p1.facing;
+    enemy.x = st.p2.x; enemy.y = st.p2.y; enemy.hp = st.p2.hp; enemy.state = st.p2.state; enemy.facing = st.p2.facing;
+    roundTimer = st.timer;
+    timerBox.textContent = roundTimer;
+  }
+
+  // Клавиатура и тач-управление
+  window.addEventListener('keydown', (e) => { keys[e.code] = true; });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  document.querySelectorAll('.touch-btn').forEach(btn => {
+    const code = btn.getAttribute('data-key');
+    const press = (e) => { e.preventDefault(); keys[code] = true; btn.classList.add('active'); };
+    const release = (e) => { e.preventDefault(); keys[code] = false; btn.classList.remove('active'); };
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release, { passive: false });
+    btn.addEventListener('mousedown', press);
+    btn.addEventListener('mouseup', release);
+  });
+
+  // Главный игровой цикл
+  let frameCounter = 0;
+  function gameLoop() {
+    requestAnimationFrame(gameLoop);
+    frameCounter++;
+
+    if (slowMoFrames > 0) {
+      slowMoFrames--;
+      if (frameCounter % 3 !== 0) return;
+    }
+
+    ctx.save();
+    if (screenShake > 0) {
+      ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+      screenShake *= 0.85;
+      if (screenShake < 0.4) screenShake = 0;
+    }
+
+    ctx.clearRect(0, 0, width, height);
+    drawBackground();
+
+    // Сетевой обмен по локальной сети
+    if (lanConnected && rtcChannel && rtcChannel.readyState === 'open') {
+      if (gameMode === 'LAN_CLIENT' && frameCounter % 2 === 0) {
+        rtcChannel.send(JSON.stringify({ type: 'INPUT', keys }));
+      } else if (gameMode === 'LAN_HOST' && frameCounter % 2 === 0) {
+        rtcChannel.send(JSON.stringify({
+          type: 'STATE_SYNC',
+          state: {
+            p1: { x: player.x, y: player.y, hp: player.hp, state: player.state, facing: player.facing },
+            p2: { x: enemy.x, y: enemy.y, hp: enemy.hp, state: enemy.state, facing: enemy.facing },
+            timer: roundTimer
+          }
+        }));
+      }
+    }
+
+    if (gameMode !== 'LAN_CLIENT') {
+      player.update(enemy);
+      enemy.update(player);
+    }
+
+    updateAndDrawProjectiles();
+    enemy.draw();
+    player.draw();
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.25;
+      p.life--;
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
+    if (gameState === 'FIGHT') {
+      updateHUD();
+      if (player.hp <= 0) endRound('ENEMY');
+      else if (enemy.hp <= 0) endRound('PLAYER');
+    }
+  }
+
+  renderMenuUI();
+  gameLoop();
+})();
+</script>
+</body>
+</html>
